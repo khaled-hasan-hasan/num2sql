@@ -30,10 +30,10 @@ def parser() -> argparse.ArgumentParser:
     c.add_argument("text", help='the sentence with the number, such as "Obama has spoken in 17 states"')
     data(c)
     c.add_argument("-n", "--number", help="which number of the sentence, when there is more than one")
-    c = command("check", "Trace every number in a text and point out the ones the data does not support.")
+    c = command("check", "Trace every number in a text and point out the ones without a match.")
     c.add_argument("text", help="a text or Markdown file, or - to read standard input")
     data(c)
-    c.add_argument("--strict", action="store_true", help="exit with 1 when a number does not match, for use in scripts")
+    c.add_argument("--strict", action="store_true", help="exit with 1 when a number has no match, for use in scripts")
     c = command("gap", "Two totals should be equal and are not: which rows explain the difference?")
     c.add_argument("a", help="one total")
     c.add_argument("b", help="the other total")
@@ -78,7 +78,7 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\nFor {a.dialect}:")
             for x in queries:
                 print(f"    {x.to(a.dialect)}")
-        return int(a.command == "check" and a.strict and bool(out.wrong))
+        return int(a.command == "check" and a.strict and bool(out.unmatched))
     except (ValueError, FileNotFoundError, ImportError) as e:
         print(f"num2sql: {e}", file=sys.stderr)
         return 2

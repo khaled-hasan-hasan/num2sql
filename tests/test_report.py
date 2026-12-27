@@ -2,6 +2,7 @@ import pytest
 
 import num2sql
 from num2sql import Checker
+from num2sql.context import Context
 from num2sql.report import claims, passages
 
 
@@ -47,6 +48,52 @@ def test_the_year_is_missing_from_the_sentence(budget):
     v = q(budget, "SELECT sum(Spent) - sum(Budget) FROM budget WHERE Kind = 'Overtime' AND \"Fiscal year\" = 2023")
     a = budget.find(f"Overtime was {v:,} over budget")
     assert a.verdict == "unsure" and a.best.value == v and a.best.assumes == ["Fiscal year is 2023"]
+
+
+@pytest.mark.parametrize("year", [2023, 2024])
+@pytest.mark.parametrize("text", ["Police overtime came to ${} in 2023-24.", "Police, overtime spent, 2023/24: ${}", "في 2023-24 أنفقت Police على Overtime مبلغ {} دولار."])
+def test_a_fiscal_year_has_two_names(budget, text, year):
+    """Some tables keep 2023-24 under 2023, others under 2024."""
+    v = q(budget, f"SELECT sum(Spent) FROM budget WHERE Department = 'Police' AND Kind = 'Overtime' AND \"Fiscal year\" = {year}")
+    a = budget.check(text.format(f"{v:,}"))
+    assert len(a) == 1 and a[0].verdict == "found" and a[0].best.value == v
+
+
+def test_short_fiscal_years(budget):
+    v = q(budget, "SELECT sum(Spent) FROM budget WHERE Department = 'Fire' AND \"Fiscal year\" = 2024")
+    a = budget.check(f"In FY24 the Fire department spent ${v:,}.")
+    assert len(a) == 1 and a[0].verdict == "found" and a[0].best.value == v
+    assert [n.text for n in claims("In 2023-12 and in FY'25: 12 orders")] == ["12"]
+
+
+def test_dates_are_no_claims():
+    for t in ("From 2011-12-25 to 2012-01-31 we had 12 orders", "From 1/12/2010 to 9.12.2011 we had 12 orders", "On 15-03-24 we had 12 orders",
+              "من ٢٠١١-١٢-٢٥ إلى ١٥/٣/٢٠١٢ وصلنا 12 طلب", "On 2024-03-15, 12 orders"):
+        assert [n.text for n in claims(t)] == ["12"], t
+    assert [n.text for n in claims("1,234.56, 12.5%, 10-12 people and 3.14")] == ["1,234.56", "12.5%", "10", "12", "3.14"]
+
+
+def test_nobody_adds_up_years(budget, messy):
+    for c, col in ((budget, "Fiscal year"), (messy, "Year")):
+        assert next(m for m in c.table.measures if m.col == col).label
+        seen = [x.says for a in c.check("The total is 24,000. The average is 2,019.5. The median is 2,020.5.") for x in a.queries]
+        assert seen and not any(f"{how} {col}" in x for x in seen for how in ("Total", "Average", "Median"))
+
+
+def test_the_budget_was_in_the_sentence_before(budget):
+    where = "FROM budget WHERE Kind = 'Overtime' AND \"Fiscal year\" = 2024"
+    pay = q(budget, 'SELECT 100.0 * sum(Spent) / sum(Budget) - 100 FROM budget WHERE "Fiscal year" = 2024')
+    over = q(budget, f"SELECT 100.0 * sum(Spent) / sum(Budget) - 100 {where}")
+    a = budget.check(f"In 2024 the city ended {pay:.1f}% over its budget. Overtime ended {over:.1f}% over.")
+    assert [x.verdict in ("found", "unsure") for x in a] == [True, True]
+    assert abs(a[1].best.value - over) < 1e-9 and ("Kind", "Overtime") in a[1].best.filters
+
+
+def test_arabic_digits(orders):
+    v = q(orders, "SELECT count(*) FROM orders WHERE city = 'Cairo' AND year(order_date) = 2024")
+    arabic = str.maketrans("0123456789", "٠١٢٣٤٥٦٧٨٩")
+    a = orders.check(f"في {2024} وصل عدد طلبات القاهرة إلى {v}.".translate(arabic))
+    assert [x.number.text for x in a] == [str(v).translate(arabic)] and a[0].verdict == "found" and a[0].best.value == v
 
 
 def test_rows_without_a_value(messy):
@@ -103,12 +150,14 @@ def test_another_figure_needs_a_sentence_about_it(orders, tmp_path):
     f.write_text("City,Orders,Revenue,Month\nCairo,120,25000.25,January\nGiza,80,12500.5,March\nCairo,40,12700,March\nTanta,70,60000,May\n", encoding="utf-8")
     c = Checker(f)
     a = c.find("We lost 7,777 clients in March.")  # nothing here is about clients
-    assert a.verdict == "none" and "nothing in this data gives this number" in str(a)
+    assert a.verdict == "none" and "found no query that gives this number" in str(a)
     assert orders.find("The office in Cairo has 45 employees.").verdict == "none"
     a = c.find("Giza had 81 orders.")
     assert a.verdict == "differs" and a.best.value == 80
     a = c.find("Giza paid $13,500 for its orders.")  # an amount of money, so nothing about the orders is left out
     assert a.verdict == "differs" and a.best.value == 12500.5
+    a = c.check("Cairo had 160 orders in all and Giza had 81 orders.")[1]  # Cairo belongs to the other number
+    assert a.verdict == "differs" and a.best.value == 80
     a = c.find("Giza accounts for 40% of revenue.")  # not the share of the rows, which leaves out the revenue
     assert a.verdict != "differs" or a.best.kind == "share"
 
@@ -119,7 +168,7 @@ def test_check_reads_a_report(orders):
     text = f"# Sales in 2024\n\nTotal sales reached ${total / 1e6:.2f} million.\n\n- Giza placed {giza} orders\n- About 12% of orders were cancelled\n"
     r = orders.check(text)
     assert [a.verdict for a in r] == ["found", "found", "differs"]
-    assert len(r.wrong) == 1 and "3 numbers: 2 traced" in str(r)
+    assert len(r.unmatched) == 1 and "3 numbers: 2 traced" in str(r)
     assert r.as_dict()["numbers"][0]["queries"][0]["sql"].startswith("SELECT sum")
 
 
@@ -283,3 +332,61 @@ def test_two_numbers_of_one_sentence_are_two_figures(orders):
     a, b = orders.check("We had 5,120 orders, and 1,204 of them came from Cairo.")
     assert b.verdict == "found"
     assert a.verdict in ("differs", "none") and (a.best is None or a.best.sql != b.best.sql)
+
+
+def test_the_name_of_a_row_is_no_claim(orders):
+    """A table with a column "Year": the years are names, the figures behind them are the claims."""
+    for text in ("| Year | Sales |\n|---|---|\n| 2023 | $598,634 |\n| 2024 | $783,887 |", "Year\tSales\n2023\t598,634\n2024\t783,887",
+                 "| السنة | المبيعات |\n|---|---|\n| ٢٠٢٣ | ٥٩٨٬٦٣٤ |\n| ٢٠٢٤ | ٧٨٣٬٨٨٧ |"):
+        assert [a.verdict for a in orders.check(text)] == ["found", "found"], text
+    got = lambda t: [n.text for s, _, cell in passages(t) for n in claims(s, cell)]
+    assert got("| Metric | 2023 | 2024 |\n|---|---|---|\n| Orders | 1307 | 1710 |") == ["1307", "1710"]
+    assert got("| City | Year | Orders |\n|---|---|---|\n| Cairo | 2024 | 1942 |") == ["1942"]
+
+
+def test_codes_are_names():
+    got = lambda s: [n.text for n in claims(s)]
+    assert got("Customer 14646 bought goods worth 279,138") == ["279,138"]
+    assert got("Invoice no. 536370 is worth 801.86 and #12 is not") == ["801.86"]
+    assert got("العميل رقم 14646 اشترى بـ 279,138 جنيه") == ["279,138"]
+    assert got("We have 2942 orders. The store sold 45 of them") == ["2942", "45"]
+
+
+@pytest.mark.parametrize("month", ["March 2024", "Mar-24", "2024-03", "03/2024", "مارس 2024", "شهر 3 سنة 2024"])
+def test_ways_to_write_a_month(orders, month):
+    march = q(orders, "SELECT sum(amount) FROM orders WHERE strftime(order_date, '%Y-%m') = '2024-03'")
+    a = orders.find(f"Sales in {month}: {march:,.0f}", f"{march:,.0f}")
+    assert (a.verdict, round(a.best.value, 2)) == ("found", round(march, 2))
+
+
+@pytest.mark.parametrize("text, months", [
+    ("Sales may rise in 2024", set()), ("They may sell 5", set()), ("In May sales rose", {5}), ("May 2024 was good", {5}), ("May-24", {5}), ("sales in may 2024", {5}),
+    ("Last month 12 customers left", set()), ("كل شهر 3 طلبات", set()), ("مبيعات شهر 12", {12}), ("Month 1, Sales", {1}), ("in 2023-24", set())])
+def test_is_it_a_month(text, months):
+    assert Context(text).months == months
+
+
+def test_a_quarter_of_one_year_and_something_else(orders):
+    x = q(orders, "SELECT sum(amount) FROM orders WHERE year(order_date) = 2024 AND quarter(order_date) = 4 AND city = 'Cairo'")
+    a = orders.find(f"Cairo sold for ${x:,.0f} in Q4 2024", f"${x:,.0f}")
+    assert (a.verdict, len(a.best.filters), round(a.best.value, 2)) == ("found", 3, round(x, 2))
+
+
+def test_numbered_customers(tmp_path):
+    """12583 in a column "Customer" is a name: they are counted, never averaged."""
+    f = tmp_path / "bills.csv"
+    rows = [f"{12000 + 7 * (i * i % 97)},{'Germany' if i % 3 else 'Spain'},{10 + i % 50}" for i in range(400)]
+    f.write_text("Customer,Country,Amount\n" + "\n".join(rows), encoding="utf-8")
+    many = len({r.split(",")[0] for r in rows if "Germany" in r})
+    c = Checker(f)
+    for text in (f"We have {many} customers in Germany.", f"عندنا {many} عميلًا في ألمانيا."):
+        a = c.find(text, str(many))
+        assert (a.verdict, a.best.sql) == ("found", 'SELECT count(DISTINCT "Customer") FROM "bills" WHERE "Country" = \'Germany\''), text
+    assert not any(x.kind in ("avg", "sum") and x.column == "Customer" for x in c.find("The average customer spends 12,345", "12,345").queries)
+
+
+def test_small_words_and_endings_in_arabic(orders):
+    """"طلبًا" is "طلب" with an ending, and "فقط" says as little as "only"."""
+    assert Context("استلمنا 3,017 طلبًا فقط", 8, 13)._kept == ["استلمنا", "طلبا"]
+    a = orders.find("متوسط قيمة الطلب 458 جنيهًا", "458")
+    assert (a.verdict, a.best.sql) == ("found", 'SELECT avg("amount") FROM "orders"')

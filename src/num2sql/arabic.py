@@ -283,5 +283,6 @@ def english(w: str) -> tuple[str, ...]:
         return ()
     t, s = _table(), stem(w)
     shorter = [s] + [stem(s[1:]) for p in "وفبلك" if s.startswith(p) and len(s) > 3]
-    shorter += [x[: -len(e)] for x in shorter for e in ("نا", "ها", "هم", "ات", "ين", "ون", "ه", "ي") if x.endswith(e) and len(x) - len(e) >= 3]
+    shorter += [x[: -len(e)] for x in shorter for e in ("نا", "ها", "هم", "ات", "ين", "ون", "ه", "ي", "ا") if x.endswith(e) and len(x) - len(e) >= 3]
+    shorter += [x[:-1] + "ه" for x in shorter if x.endswith("ت") and len(x) >= 4]  # "ميزانيتها", its budget, is "ميزانية" and "ها"
     return next((t[x] for x in shorter if x in t), ())

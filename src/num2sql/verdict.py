@@ -19,6 +19,10 @@ DOUBT = 0.25
 SAID = 0.4
 #: a query that gives the number is no accident when fewer than this many would do so by luck
 LUCK = 0.05
+#: when queries that give the number have this much probability, the reading that speaks against them ...
+RIVAL = 0.1
+#: ... has to take in this much of the sentence
+HEARD = 0.3
 PERIODS = ("year", "quarter", "month", "year-month", "day", "weekday")
 
 
@@ -75,7 +79,7 @@ def judge(ev: Evidence, p: Pool, X: np.ndarray, score: np.ndarray, n: Number, ta
     accident = out.lucky < 0 or out.chance >= LUCK
     if fit[best] and sure >= SURE:
         out.name = "unsure" if assumed(ev, p, best) else "found"
-    elif out.plain and accident and (
+    elif out.plain and accident and (out.fits < RIVAL or turned is not None or f["cover"][out.plain[0]] >= HEARD) and (
         (out.fits < DOUBT and enough >= 0.05)
         # The plain reading gives another number, and what does fit needs a filter that nobody mentioned.
         or (out.lucky >= 0 and assumed(ev, p, out.lucky)
@@ -93,7 +97,9 @@ def judge(ev: Evidence, p: Pool, X: np.ndarray, score: np.ndarray, n: Number, ta
 
 def clear(ev: Evidence, p: Pool, X: np.ndarray, j: int, n: Number) -> bool:
     """May the result of query ``j`` stand next to the wrong number? Only when the query takes in all that the sentence says
-    and the data knows. "We lost 7,777 clients in March" is no question about the average revenue in March."""
+    and the data knows. "We lost 7,777 clients in March" is no question about the average revenue in March.
+
+    A query has one value for a column and one amount. In "Cairo had 120 orders and Giza had 81", Cairo belongs to the other number."""
     V, C = ev.v, ev.col
     x = dict(zip(FEATURES, X[j]))
     if x["m_lonely"] > 0.6 and not (x["money"] and not x["money_odd"]):  # a column that nobody named, not even by a currency sign
@@ -101,11 +107,14 @@ def clear(ev: Evidence, p: Pool, X: np.ndarray, j: int, n: Number) -> bool:
     known = np.bitwise_or.reduce(V["used"]) | np.bitwise_or.reduce(C["used"])
     if p.agg[j] in (COUNT, DISTINCT) and ev.c.counted & ~known:  # "45 employees", in a table of orders
         return False
-    values = V["used"][(V["lex"] >= 0.99) & ~V["yes_no"]]
-    amounts = [C["used"][k] for m, k, whole in zip(ev.e.measures, ev.mea_col, ev.mea_whole)
-               if not m.label and C["lex"][k] >= 0.5 and not (n.currency and whole)]  # "goods worth £212,077" is not about pieces
-    said = np.bitwise_or.reduce(np.append(values, np.array(amounts, np.uint64)))
-    return not said & ~explained(ev, p)[j]
+    said = (V["lex"] >= 0.99) & ~V["yes_no"]
+    for d, _ in p.filters(j):
+        said[ev.off[d] : ev.off[d + 1]] = False
+    words = list(V["used"][said])
+    if p.measure[j] < 0:
+        words += [C["used"][k] for m, k, whole in zip(ev.e.measures, ev.mea_col, ev.mea_whole)
+                  if not m.label and C["lex"][k] >= 0.5 and not (n.currency and whole)]  # "goods worth £212,077" is not about pieces
+    return not np.bitwise_or.reduce(np.array(words, np.uint64)) & ~explained(ev, p)[j]
 
 
 def other_way(ev: Evidence, p: Pool, n: Number, value: np.ndarray, prob: np.ndarray) -> int | None:

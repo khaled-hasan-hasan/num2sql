@@ -20,7 +20,15 @@ STOP = set(
     "many some any each every all both either neither about around over under between into out up down off per via if "
     "because during after before since until against among across through said says say according s t re ve ll d m".split()
 )
-STOP |= set("في من على إلى الى عن مع هذا هذه ذلك التي الذي ما لا لم لن قد كان كانت هو هي هم أن ان إن و أو ثم كل بعد قبل بين عند".split())
+_AR = (
+    "في من على إلى الى عن مع هذا هذه ذلك تلك التي الذي الذين اللي ما لا لم لن ليس ليست قد كان كانت كانوا كنا يكون تكون هو هي هم نحن أنا انا "
+    "أن ان إن أو او ثم كل بعد قبل بين عند فقط بس مجرد أيضا ايضا كذلك كمان جدا أكثر اكثر اكتر أكتر كثير كثيرة بعض أي اي جميع كلا كلتا حوالي نحو تقريبا قرابة "
+    "فوق تحت خلال منذ حتى ضمن عبر ضد لأن لان إذا اذا حسب بحسب وفقا كما مثل حيث بينما لكن لكنها إلا الا أما اما لذلك هنا هناك دون بدون بلا تم تمت يتم سوف "
+    "جنيه جنيها جنيهات دولار دولارا دولارات ريال ريالا ريالات درهم درهما دراهم دينار دينارا دنانير يورو إسترليني استرليني إسترلينيا استرلينيا "
+    "به بها منه منها منهم له لها لهم لنا فيه فيها عليه عليها عنه عنها إليه إليها لدى لدينا عندنا ده دا دي مش احنا"
+).split()
+STOP |= set("dollar dollars usd egp euro euros eur gbp sar aed riyals dirhams".split())
+STOP |= {*"وبلفك", *_AR, *("و" + w for w in _AR), *"فقد فلا فما فهو فهي فإن فكان فكانت ففي فمن".split()}
 
 #: words that business reports and databases use for the same thing. A match counts for 60%.
 SAME = """
@@ -51,6 +59,7 @@ cancelled canceled cancellation cancellations cancel
 """
 
 TOKEN = re.compile(r"[^\W\d_]+(?:'[^\W\d_]+)?|\d+(?:\.\d+)?", re.UNICODE)
+MARKS = re.compile("[\u0640\u064b-\u065f\u0670]")  # "طلبًا", "مُلغاة", "مـبيعات"
 CAMEL = re.compile(r"(?<=[a-z])(?=[A-Z])|(?<=[A-Z])(?=[A-Z][a-z])")
 SMALL = {w: str(i) for i, w in enumerate(
     "zero one two three four five six seven eight nine ten eleven twelve thirteen fourteen fifteen".split())}
@@ -60,7 +69,7 @@ SMALL |= {"first": "1", "second": "2", "third": "3", "fourth": "4", "fifth": "5"
 
 def split(text: str) -> list[str]:
     """Words of a sentence or of a column name: "fatal_accidentsPerYear" -> fatal accidents per year."""
-    text = unicodedata.normalize("NFKC", str(text)).replace("’", "'")
+    text = MARKS.sub("", unicodedata.normalize("NFKC", str(text))).replace("’", "'")
     return [w.lower().removesuffix("'s") for w in TOKEN.findall(CAMEL.sub(" ", text).replace("_", " "))]
 
 
@@ -70,7 +79,6 @@ def stem(w: str) -> str:
     if w.isdigit() or len(w) < 4:
         return w
     if "\u0600" <= w[0] <= "\u06ff":
-        w = re.sub(r"[\u064b-\u0652]", "", w)
         w = re.sub("[إأآ]", "ا", w).replace("ى", "ي").replace("ة", "ه")
         for p in ("وال", "بال", "كال", "فال", "لل", "ال"):
             if w.startswith(p) and len(w) - len(p) >= 3:

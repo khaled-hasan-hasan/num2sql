@@ -8,6 +8,7 @@ from bisect import bisect_left
 import numpy as np
 
 from .arabic import english
+from .numbers import DIGITS
 from .table import MONTHS, WEEKDAYS, Dim, Range, Table
 from .words import SMALL, STOP, Model, split, stem, synonyms
 
@@ -24,6 +25,16 @@ YEAR_RANGES = (  # what to look for, and which ends it gives
     (rf"(?:since|from|منذ|من)\s+{_Y}(?!\d|s\b)", "from"), (rf"(?:after|بعد)\s+{_Y}(?!\d|s\b)", "after"),
     (rf"(?:before|قبل)\s+{_Y}(?!\d|s\b)", "before"), (rf"(?:until|through|up to|حتى)\s+{_Y}(?!\d|s\b)", "to"),
 )
+#: "2023-24" is one year with two names, and tables keep it under either of them. "FY24" is 2024.
+FISCAL = re.compile(r"(?<!\d)(20\d\d)\s?[-–/]\s?(\d\d)(?!\d|[-–/]\d)|(?<!\w)FY\s?['’]?(\d\d)(?!\d)", re.I)
+#: "2011-03", "3/2011" and "شهر 3"
+YEAR_MONTH = re.compile(r"(?<![\d.,/-])(?:((?:19|20)\d\d)[-/](0[1-9]|1[0-2])|(0?[1-9]|1[0-2])[-/]((?:19|20)\d\d))(?![\d/-]|[.,]\d)")
+MONTH_NUMBER = re.compile(r"(?i)(?:(?:^|[,،:(]\s?|(?<!\w)(?:in|for|during)\s)(?:month|الشهر)[\s:]{1,2}|(?<!\w)(?<!كل )[وفبل]?شهر\s)(0?[1-9]|1[0-2])(?![\d/-]|[.,]\d)")
+#: "may" is mostly a verb, so it needs a sign that it is the month: "May 2011", "May-11", "in May"
+MAY = re.compile(r"(?<!\w)(?:(May|Mar)(?=\.?\s?[-'’/]?\s?\d|\s?[:|,;)]|$)|(?:[Ii]n|[Oo]f|[Dd]uring|[Ff]or|[Ss]ince|[Uu]ntil|[Bb]y|[Ff]rom|[Ll]ast|[Tt]hrough|[Ee]arly|[Ll]ate)\s"
+                 r"(May|Mar)(?!\w)|(may|mar)(?=[\s-](?:19|20)\d\d))")
+#: "Dec-10" is how Excel writes December 2010
+MONTH_YEAR = re.compile(r"(?i)(?<!\w)(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]{0,6}\s?[-'’]\s?(\d\d)(?![\d/-]|[.,]\d)")
 COMPARE = (
     (r"(?:at least|no less than|ما لا يقل عن)\s+[$€£]?([\d,.]*\d)", "lo", True), (r"[$€£]?([\d,.]*\d)\s+(?:or more|or older|or over|\+)", "lo", True),
     (r"(?:over|above|more than|older than|greater than|أكثر من|اكتر من|فوق)\s+[$€£]?([\d,.]*\d)", "lo", False),
@@ -88,6 +99,8 @@ class Phrases:
         """Stems like ``s`` in these phrases: itself, one that only differs in its ending, or another word for the same thing."""
         if s in self.index:
             return [(s, 1.0)]
+        if s[-1:] == "ا" and len(s) > 3 and s[:-1] in self.index:  # "45 طلبا": the ending of a counted word
+            return [(s[:-1], 1.0)]
         got, i = [], bisect_left(self.sorted, s[:4])
         while len(s) >= 5 and not s.isdigit() and i < len(self.sorted) and self.sorted[i].startswith(s[:4]):
             w, short = self.sorted[i], min(len(s), len(self.sorted[i]))
@@ -96,6 +109,20 @@ class Phrases:
                 got.append((w, 0.8))
             i += 1
         return got[:3] or [(t, 0.6) for t in synonyms().get(s, ()) if t in self.index]
+
+
+def years(text: str) -> dict[int, set[str]]:
+    """The years in a text, each with the words that name it."""
+    out = {int(w): {str(int(w))} for w in re.findall(r"(?<!\d)(?:1[6-9]|20)\d\d(?!\d)", text)}
+    for a, b, short in FISCAL.findall(text):
+        if short:
+            out.setdefault(2000 + int(short), set()).add(f"{int(short):02}")
+        elif int(b) == (int(a) + 1) % 100:
+            for y in (int(a), int(a) + 1):
+                out.setdefault(y, set()).update((str(int(a)), f"{int(b):02}"))
+    for short in MONTH_YEAR.findall(text):
+        out.setdefault(2000 + int(short), set()).add(f"{int(short):02}")
+    return out
 
 
 def meanings(w: str) -> tuple[str, ...]:
@@ -115,6 +142,7 @@ class Context:
 
     def __init__(self, sentence: str = "", start: int = 0, end: int = 0, before: str = "", noun: str = ""):
         """``noun`` is what the rows are called: in a table of orders, the word "orders" names no column."""
+        sentence, before = sentence.translate(DIGITS), before.translate(DIGITS)
         skip = STOP | {w for w in split(sentence + " " + before) if noun and stem(w) == noun}
         self.sentence, self.before, self.skip = sentence, before, skip
         left, right = split(sentence[:start]), split(sentence[end:])
@@ -134,13 +162,21 @@ class Context:
         self.bare = [w[1:] if len(w) > 4 and w[0] in "وبفل" and w[1] >= "\u0600" else w for w in self.tokens]
         self.text = f" {' '.join([*self.tokens, '|', *(b for w, b in zip(self.tokens, self.bare) if b != w)])} "
         self.numbers = {SMALL.get(w, w) for w in self.tokens}
+        rest = sentence[:start] + " " * (end - start) + sentence[end:]
         self.months = {MONTH_WORDS[w] for w in self.tokens if w in MONTH_WORDS}
+        #: months written as numbers, "may" and "mar", each with the words that name it
+        self.month_names: dict[int, set[str]] = {}
+        for x in [*MONTH_NUMBER.findall(rest), *(a or b for _, a, b, _ in YEAR_MONTH.findall(rest))]:
+            self.month_names.setdefault(int(x), set()).add(x)
+        for m in MAY.finditer(rest):
+            word = m[m.lastindex].lower()
+            self.month_names.setdefault(5 if word == "may" else 3, set()).add(word)
+        self.months |= set(self.month_names)
         self.days = {DAY_WORDS[w.rstrip("s")] for w in self.tokens if w.rstrip("s") in DAY_WORDS}
-        self.years = {int(w) for w in re.findall(r"(?<!\d)(?:1[6-9]|20)\d\d(?!\d)", sentence)}
-        self.years |= {2000 + int(b) for _, b in re.findall(r"(20\d\d)[-–/](\d\d)(?!\d)", sentence)}
+        self.years = years(sentence)
         self.said = {int(w.replace(",", "")) for w in re.findall(r"(?<![\d.,])\d[\d,]*(?![\d.])", sentence[:start] + " " + sentence[end:]) if w.replace(",", "").isdigit()}
         self.said |= {int(SMALL[w]) for w in self.tokens if w in SMALL}
-        self.far_years = {int(w) for w in re.findall(r"(?<!\d)(?:1[6-9]|20)\d\d(?!\d)", before)}
+        self.far_years = years(before)
         #: the words right next to the number: "grew 12%", "a 5% drop"
         self.beside = f" {' '.join([*left[-3:], '|', *right[:3], '|', *[w[1:] for w in left[-3:] if len(w) > 4 and w[0] in 'وبفل']])} "
         self.next = [meanings(w) for w in right if w not in skip][:2]
@@ -154,7 +190,6 @@ class Context:
         self._kept = [w for w, _ in keep]
         #: year ranges, and comparisons with other numbers than the one we are looking for
         self.year_ranges: list[Range] = []
-        rest = sentence[:start] + " " * (end - start) + sentence[end:]
         #: "the top 10 customers" gives (10, False), "the top 10% of customers" (10, True)
         self.top: tuple[int, bool] | None = None
         for m in TOP_K.finditer(rest):
@@ -202,8 +237,8 @@ class Context:
         got = getattr(self, "_seen_dates", None)
         if got is None:
             got = self._seen_dates = (
-                {y: self.where(lambda w: w == str(y)) for y in self.years},
-                {m: self.where(lambda w: MONTH_WORDS.get(w) == m) for m in self.months},
+                {y: self.where(names.__contains__) for y, names in self.years.items()},
+                {m: self.where(lambda w: MONTH_WORDS.get(w) == m or w in self.month_names.get(m, ())) for m in self.months},
                 {d: self.where(lambda w: DAY_WORDS.get(w.rstrip("s")) == d) for d in self.days})
         return got
 

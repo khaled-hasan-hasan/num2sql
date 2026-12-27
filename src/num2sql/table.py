@@ -19,14 +19,22 @@ NULLS = ("", "NA", "N/A", "n/a", "NULL", "null", "NaN", "nan", "#N/A")
 DATE_FORMATS = ("%Y-%m-%d", "%Y-%m-%d %H:%M:%S", "%Y-%m-%dT%H:%M:%S", "%Y/%m/%d", "%m/%d/%Y", "%d/%m/%Y", "%m/%d/%y",
                 "%d/%m/%y", "%m/%d/%Y %H:%M", "%d/%m/%Y %H:%M", "%d.%m.%Y", "%d-%m-%Y", "%d-%b-%Y", "%d-%b-%y",
                 "%B %d, %Y", "%b %d, %Y", "%d %B %Y")
+YEAR = re.compile(r"(?i)year|(?:^|[\W_])(?:yr|fy|season)(?:$|[\W_\d])|سنة|السنة|عام|العام|موسم|الموسم")
 NOT_ADDABLE = re.compile(r"(?i)(?:^|[\W_])(id|ids|no|year|yr|rank|age|rate|ratio|pct|percent|percentage|score|rating|lat|"
                          r"latitude|lon|lng|longitude|zip|postcode|code|phone|median|avg|average|mean|index|"
                          r"رقم|كود|معرف|سنة|السنة|عام|العام|ترتيب|الترتيب|عمر|العمر|السن|نسبة|النسبة|معدل|المعدل|متوسط|المتوسط|تقييم|التقييم)(?:$|[\W_])|%")
 ID = re.compile(r"(?i)(^|[\W_])(id|ids|key|code|zip|zipcode|postcode|phone|index)$|(?<=[a-z])(ID|Id)$|"
                 r"(invoice|order|customer|client|product|item|account|ticket|receipt|phone|transaction|booking|employee|serial)[\W_]*(no|num|number|nr|#)\.?$|"
                 r"(^|[\W_])(رقم(?!\s*(?:ال)?(?:مبيعات|[أا]عمال|[إا]يراد))|كود|معرف)($|[\W_])")
+THING = re.compile(r"(?i)(?:^|[\W_])(?:customer|client|user|member|employee|product|item|sku|invoice|order|account|ticket|store|shop|branch|vendor|supplier|"
+                   r"patient|student|transaction|booking|receipt|(?:ال)?(?:عميل|زبون|منتج|صنف|فاتورة|طلب|موظف|فرع|مورد|حساب|تذكرة))\s?$")
 MONTHS = ("January February March April May June July August September October November December").split()
 WEEKDAYS = "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split()
+
+
+def numbered(name: str, u: np.ndarray) -> bool:
+    """Whole numbers that name something: a customer number, or 12583 in a column called "Customer"."""
+    return bool(ID.search(name) or THING.search(name) and len(u) and u[0] >= 1000 and u[-1] < min(1e15, 10.0 ** len(str(int(u[0])))))
 
 
 def q(name: str) -> str:
@@ -104,7 +112,7 @@ class Measure:
     data: np.ndarray = None  #: float64, NaN when empty
     integer: bool = False
     addable: bool = True  #: False for years, ids, rates and other numbers whose sum means nothing
-    label: bool = False  #: an id or a code: never added up or averaged
+    label: bool = False  #: an id, a code or a year: never added up or averaged
     fraction: bool = False  #: every value lies between -1 and 1, so 0.125 may be written as 12.5%
     expr: str = ""  #: SQL for the number when the column also holds text, such as a repeated header
 
@@ -321,7 +329,7 @@ class Table:
                 if not flag:
                     self._measure(c, x, whole, u)
                 few = len(u) <= max(60, min(400, 0.05 * self.n))
-                few = few or bool(ID.search(c)) and len(u) < min(0.98 * self.n, self.max_dim_values)  # customer numbers
+                few = few or whole and numbered(c, u) and len(u) < min(0.98 * self.n, self.max_dim_values)  # customer numbers
                 if whole and few and (len(u) == 0 or np.abs(u).max() < 2**53):
                     codes = np.where(np.isnan(x), -1, np.searchsorted(u, np.nan_to_num(x)))
                     self._add(Dim(c, "", codes.astype(np.int32), [int(v) for v in u]))
@@ -345,7 +353,7 @@ class Table:
     def _measure(self, c: str, x: np.ndarray, whole: bool, u: np.ndarray, expr: str = "") -> None:
         year = whole and len(u) and u[0] >= 1500 and u[-1] <= 2200
         key = whole and len(u) == self.n > 60
-        self.measures.append(Measure(c, x, whole, not (year or key or NOT_ADDABLE.search(c)), bool(whole and ID.search(c)),
+        self.measures.append(Measure(c, x, whole, not (year or key or NOT_ADDABLE.search(c)), bool(whole and numbered(c, u) or year and YEAR.search(c)),
                                      bool(not whole and u[0] >= -1 and u[-1] <= 1), expr))
 
     def _fetch(self, expr: str) -> np.ndarray:

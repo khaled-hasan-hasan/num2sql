@@ -2,13 +2,13 @@
 
 **Text-to-SQL, backwards. Give it a number and your data, and it finds the query that produced it.**
 
-AI writes the report now, and some of its numbers are wrong. num2sql reads the text, finds the SQL behind every number in it, and marks the numbers that your data does not support. It uses no LLM and no API key, and your data stays on your machine. It reads English and Arabic.
+AI writes the report now, and some of its numbers are wrong. num2sql reads the text, looks for the SQL behind every number in it, and marks the numbers it can't match. It uses no LLM and no API key, and your data stays on your machine. It reads English and Arabic.
 
 [Try it in your browser](https://smartdatavisions.online/num2sql/) · [How well it works](#how-well-it-works) · [Use it from an AI assistant](#from-an-ai-assistant-mcp)
 
 ```console
 $ num2sql check report.md orders.csv
-11 numbers: 8 traced to a query, 1 does not match the data, 2 uncertain
+11 numbers: 8 traced to a query, 1 without a match, 2 uncertain
 
 ✓ $1.38 million — Total amount = 1,382,521.19
     SELECT sum("amount") FROM "orders"
@@ -52,7 +52,7 @@ For tsql:
 num2sql check report.md orders.csv --strict
 ```
 
-With `--strict` the command fails when a number does not match, so a script can stop a report before anybody reads it. `--json` gives you everything as JSON.
+With `--strict` the command fails when a number has no match, so a script can stop a report before anybody reads it. `--json` gives you everything as JSON.
 
 **Two totals should be equal and are not. Which rows make the difference?**
 
@@ -70,7 +70,7 @@ from num2sql import Checker
 data = Checker("orders.csv")  # or a pandas DataFrame
 report = data.check(open("report.md").read())
 
-for answer in report.wrong:
+for answer in report.unmatched:
     print(answer)
 
 data.find("Cairo brought in $543,714").best.sql
@@ -96,8 +96,8 @@ It gets four tools: `check_numbers`, `find_query`, `explain_gap` and `describe_d
 |---|---|
 | `found` ✓ | One query gives this number, and the words around the number point at it. |
 | `unsure` ? | Several queries give this number, or the words are not clear enough. Somebody has to look. |
-| `differs` ✗ | The number does not match, and the sentence is clear enough to suggest another one. |
-| `none` ✗ | Nothing in the data that has to do with the sentence gives this number. |
+| `differs` ✗ | The sentence is clear, and the data gives another number for it. |
+| `none` ✗ | No query was found for this number. It may be wrong, or need a longer query than the ones that were tried. |
 
 ## How it works
 
@@ -114,18 +114,20 @@ The test is 392 numbers from 53 published articles, by the New York Times, FiveT
 
 | | Right query first | In the top 10 | Wrong numbers found | Warnings that were right |
 |---|---:|---:|---:|---:|
-| **num2sql** | **73.0%** | **87.8%** | 50.0% | **64.9%** |
+| **num2sql** | **72.7%** | **87.8%** | 39.6% | **90.5%** |
 | [AggChecker](https://arxiv.org/abs/1804.07686) (2019) | 58.4% | 68.9% | 70.8% | 36.2% |
 | [CEDAR](https://github.com/TharushiJay/CEDAR) (2025, a team of large language models) | not published | not published | **89.6%** | 59.7% |
 
 - When num2sql says `found`, the number is right in 177 of 180 cases, and the query is the right one in 170.
-- It does not see every mistake. Of the 48 wrong numbers it pointed out 24, and 21 more came back as `unsure`. It gave 3 a tick.
-- It is careful. 154 of the 344 right numbers came back as `unsure`, and 13 were called wrong.
-- The figure it puts next to a wrong number is only a suggestion. It made 12 on these articles, and 2 were right.
+- It does not see every mistake. Of the 48 wrong numbers it pointed out 19, and 26 more came back as `unsure`. It gave 3 a tick.
+- It is careful. 165 of the 344 right numbers came back as `unsure`, and 2 got a ✗.
+- The other figure it gives with `differs` is only a suggestion. It made 8 on these articles, and 2 were right.
 
-I looked at the mistakes on these articles while I built it, so expect a little less on your own text. For a test without that problem I kept 1,000 questions from [WikiSQL](https://github.com/salesforce/WikiSQL) aside until the end and ran them once. num2sql gets the question and the answer, and has to find the query. The right one came first in 86.5% of them. It said `found` 664 times and was right 658 times.
+I looked at the mistakes on these articles while I built it, so your own text may do worse. For a test without that problem I kept 1,000 questions from [WikiSQL](https://github.com/salesforce/WikiSQL) out of the work completely. num2sql gets the question and the answer, and has to find the query. The right one came first in 87.9% of them. It said `found` 715 times and was right 708 times.
 
-Reports in a company are shorter than newspaper articles. For those I wrote 64 sentences about five invented tables, in English and Arabic. That proves less, because I wrote them myself. All 62 ticks were right, 6 of the 68 numbers came back as `unsure`, and no right number was called wrong. Then I changed one number at a time, 192 in all. It pointed out 158 of them, gave 2 a tick, and suggested another figure 122 times, 115 of them right.
+Reports in a company are shorter than newspaper articles. For those I wrote 64 sentences about five invented tables, in English and Arabic. That proves less, because I wrote them myself. All 64 ticks were right, 4 of the 68 numbers came back as `unsure`, and no right number got a ✗. Then I changed one number at a time, 192 in all. It pointed out 164 of them, gave 2 a tick, and suggested another figure 134 times, 124 of them right.
+
+My own portfolio is a harder test, because many of its figures need a longer query, such as "customers who ordered more than once". I gave num2sql 85 sentences from it, all with right figures. It traced 32, was unsure about 26 and found no match for 27. So a ✗ is a question, not proof.
 
 [`bench/`](https://github.com/khaled-hasan-hasan/num2sql/tree/main/bench) has the scripts, the result of each of the 392 numbers, and how to run it all again.
 
@@ -134,7 +136,7 @@ Reports in a company are shorter than newspaper articles. For those I wrote 64 s
 - **More than one table.** Join them first, or give it a query with `--query`.
 - **Numbers without words.** "Things went well: 42" does not say what was counted.
 - **Judge the question.** A number can match the data and still leave out something important, such as refunds. That takes somebody who knows the business.
-- **Every kind of query.** Running totals, moving averages, "or" filters and comparisons between two groups of rows are not in there yet.
+- **Every kind of query.** "Customers who ordered more than once", running totals, moving averages, "or" filters and comparisons between two groups of rows are not in there yet. A right number that needs one of them gets a ✗ or a ?.
 
 ## In the browser
 

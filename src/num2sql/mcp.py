@@ -44,7 +44,8 @@ def server(folders: list[str]):
 
     m = MCPServer("num2sql", instructions=(
         "Checks numbers against a data file. Use check_numbers on any text with figures before you give it to the user: "
-        "'found' numbers are traced to a query, 'differs' means the data says something else, 'none' that nothing in the data gives the number, 'unsure' needs a person. "
+        "'found' numbers are traced to a query, 'differs' means the data says something else, 'none' that no query was found for the number, 'unsure' needs a person. "
+        "'differs' and 'none' are no proof of a mistake: the number may need a longer query than the ones that were tried. "
         "Use find_query to explain where one number comes from and explain_gap when two totals disagree."))
 
     def tool(f):
@@ -59,7 +60,7 @@ def server(folders: list[str]):
 
     @tool
     def check_numbers(text: str, data_path: str, table: str | None = None) -> dict:
-        """Trace every number in a text back to a SQL query on the data file, and flag the numbers the data does not support."""
+        """Trace every number in a text back to a SQL query on the data file, and flag the numbers without a match."""
         return checker(data_path, table).check(text).as_dict()
 
     @tool

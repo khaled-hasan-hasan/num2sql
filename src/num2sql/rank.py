@@ -338,12 +338,14 @@ def pool(ev: Evidence, num: Number, keep: int = 1500, pairs: int = 40) -> Pool:
 def asked(ev: Evidence, num: Number, top, sure, ms: list[int], said: np.ndarray) -> list[Pool]:
     """Calculations that are only tried when the words ask for them."""
     e, c, out = ev.e, ev.c, []
+    ms = [j for j in ms if not e.measures[j].label]
     if c.cue(UP) or c.cue(DOWN) or num.value < 0:
         out.append(e.growth(top[:12], ms[:6], num.percent))
-    adds = [j for j in ms if e.measures[j].addable and not e.measures[j].label][:6]
+    adds = [j for j in ms if e.measures[j].addable][:6]
     above, below, per = c.cue(ABOVE), c.cue(BELOW), c.cue(PER)
     gap = above or below or c.cue(BETWEEN)
-    pairs = [(i, j) for i in adds for j in adds if i != j and max(said[ev.mea_col[i]], said[ev.mea_col[j]]) >= 0.4]
+    read = np.maximum(said, ev.col["far"]) if gap else said  # "Overtime was 68% over", after a sentence about the budget
+    pairs = [(i, j) for i in adds for j in adds if i != j and max(read[ev.mea_col[i]], read[ev.mea_col[j]]) >= 0.4]
     if pairs and (gap or per or num.percent):
         out.append(e.compare(sure, pairs, num.percent, gap, 0 if above == below else 1 if above else -1))
     things = [k for k, d in enumerate(e.dims) if d.part == "" and d.n > 1 and said[ev.dim_col[k]] >= 0.4][:6]

@@ -271,13 +271,18 @@ class Engine:
 
     # ----------------------------------- filters that the sentence itself names
 
+    def apart(self, fs: list[tuple[int, int]]) -> bool:
+        """One filter per column, except that "Q4 2011" is a year and a quarter."""
+        ds = [self.dims[k] for k, _ in fs]
+        return all(a.col != b.col or {a.part, b.part} == {"year", "quarter"} for a, b in combinations(ds, 2))
+
     def named(self, first: list[tuple[int, int]], sizes=(2, 3)):
         """Rows that meet two or three of the given filters, where every filter leaves something out."""
         masks = [self.dims[k].codes == i for k, i in first]
         for n in sizes:
             for which in combinations(range(len(first)), n):
                 fs = [first[w] for w in which]
-                if len({self.dims[k].col for k, _ in fs}) == n:
+                if self.apart(fs):
                     hit = np.logical_and.reduce([masks[w] for w in which])
                     size = int(hit.sum())
                     rest = [np.logical_and.reduce([masks[w] for w in which if w != x]) for x in which]

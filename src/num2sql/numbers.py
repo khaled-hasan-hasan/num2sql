@@ -35,6 +35,7 @@ AR_WORDS = {
     "خمسين": 50, "خمسون": 50, "ستين": 60, "ستون": 60, "سبعين": 70, "سبعون": 70, "ثمانين": 80, "ثمانون": 80,
     "تمانين": 80, "تسعين": 90, "تسعون": 90, "مئة": 100, "مائة": 100, "مية": 100, "ميه": 100,
 }
+AR_TEENS = {"أحد": 1, "احد": 1, "إحدى": 1, "احدى": 1, "اثنا": 2, "اثنى": 2, "اثني": 2, "اثنتا": 2, "اثنتي": 2}
 FRACTIONS = {
     "half": 50.0, "one-half": 50.0, "a third": 100 / 3, "one third": 100 / 3, "one-third": 100 / 3,
     "two thirds": 200 / 3, "two-thirds": 200 / 3, "a quarter": 25.0, "one quarter": 25.0, "one-quarter": 25.0,
@@ -53,23 +54,31 @@ _scale = "|".join(sorted(map(re.escape, SCALES), key=len, reverse=True))
 _pct = "|".join(sorted(map(re.escape, PERCENT), key=len, reverse=True))
 _frac = "|".join(sorted(map(re.escape, FRACTIONS), key=len, reverse=True))
 _ar = "|".join(sorted(map(re.escape, AR_WORDS), key=len, reverse=True))
+_one, _teen, _ten, _hundred = ("|".join(sorted(ws, key=len, reverse=True)) for ws in (
+    [w for w, v in AR_WORDS.items() if v < 10], [*AR_TEENS, *(w for w, v in AR_WORDS.items() if 2 < v < 10)],
+    [w for w, v in AR_WORDS.items() if 10 < v < 100], [w for w, v in AR_WORDS.items() if v == 100]))
+_small = rf"(?:{_teen})\sعشرة?|(?:{_one})\sو\s?(?:{_ten})"  # خمسة عشر, خمسة وعشرون
+_end = "(?:ًا|اً|ا|ً)?"  # the ending of a counted word: 25 ألفًا, 30 مليونا
+_money = (r"(?:(?=\s?(?P<aft>[$€£](?!\s?[\d.])|(?:US\s)?dollars?(?!\w)|euros?(?!\w)|riyals?(?!\w)|dirhams?(?!\w)|(?:EGP|USD|EUR|GBP|SAR|AED|LE)(?!\w)|"
+          r"جنيه|دولار|ريال|درهم|دراهم|دينار|دنانير|يورو|ج\.م|ر\.س|د\.إ))|)")  # 5,000 EGP, 5,000 جنيه
 NUMBER = re.compile(
     rf"""
-    (?<![\w.])(?P<cur>[$€£¥]|US\$|EGP\s?|USD\s?|SAR\s?|AED\s?|EUR\s?|GBP\s?)?\s?
+    (?:(?<![\w.])|(?<=(?<!\w)[وبلفك])|(?<=(?<!\w)[بلك]ـ))(?P<lead>%\s?)?(?P<cur>[$€£¥]|US\$|EGP\s?|USD\s?|SAR\s?|AED\s?|EUR\s?|GBP\s?)?\s?
     (?P<sign>[-−–](?=\d|\.\d))?
-    (?P<num>\d{{1,3}}(?:,\d{{3}})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)
-    (?:\s?-?(?P<scale>{_scale})(?![\w]))?
+    (?P<num>\d{{1,3}}(?:[,،]\d{{3}})+(?:\.\d+)?|\d+(?:\.\d+)?|\.\d+)
+    (?:\s?-?(?P<scale>{_scale}){_end}(?![\w]))?
     (?:\s?-?(?P<pct>{_pct})(?![\w]))?
-    (?P<ord>st|nd|rd|th)?(?![\w])
+    (?P<ord>st|nd|rd|th)?(?![\w]){_money}
     |
-    (?<![\w-])(?P<frac>{_frac})(?![\w-])
+    (?<![\w-])(?P<frac>{_frac})(?![\w-])(?:\s(?:(?:of\s)?an?\s)?(?P<fscale>thousand|million|billion|trillion|ألف|الف|مليون|مليار)(?!\w))?
     |
     (?<![\w-])(?P<word>(?:{_words})(?:[\s-](?:and\s)?(?:{_words}|hundred|dozen|thousand))*
         |a\s(?:hundred|dozen|thousand))(?![\w-])
     (?:\s(?P<wscale>million|billion|thousand|trillion)(?!\w))?
     (?:\s?(?P<wpct>percent|per\scent)(?!\w))?
     |
-    (?<!\w)(?P<ar>{_ar})(?!\w)(?:\s(?P<arscale>ألف|الف|مليون|مليار))?(?:\s?(?P<arpct>{_pct}))?
+    (?<!\w)(?P<ar>(?:{_hundred})\sو\s?(?:{_small}|{_ar})|{_small}|{_ar}){_end}(?!\w)
+    (?:\s(?P<arscale>ألف|الف|آلاف|الاف|مليون|ملايين|مليار|مليارات){_end}(?!\w))?(?:\s?(?P<arpct>{_pct})(?!\w))?
     """,
     re.VERBOSE | re.IGNORECASE,
 )
@@ -153,6 +162,12 @@ def _word_value(s: str) -> float:
     return total + part
 
 
+def _ar_value(s: str) -> int:
+    """خمسة وعشرون is five and twenty."""
+    known = AR_TEENS | AR_WORDS
+    return sum(known.get(w) or known.get(w[1:], 0) for w in s.split())
+
+
 def _hedge(before: str) -> str:
     b = " ".join(before.lower().split())[-24:]
     for kind, words in (("nearly", NEARLY), ("over", OVER), ("under", UNDER), ("about", ABOUT)):
@@ -169,13 +184,17 @@ def find_numbers(text: str) -> list[Number]:
         if m["ord"]:
             continue
         if m["num"]:
-            raw = m["num"].replace(",", "")
+            raw = re.sub("[,،]", "", m["num"])
             scale = SCALES.get((m["scale"] or "").lower(), 1.0)
             decimals = len(raw.split(".")[1]) if "." in raw else 0
             value, unit = float(raw) * scale, 10.0**-decimals * scale
             if m["sign"]:
                 value = -value
-            n = Number(m[0].strip(), value, unit, bool(m["pct"]), (m["cur"] or "").strip())
+            percent = bool(m["pct"] or m["lead"])
+            n = Number(m[0].strip(), value, unit, percent, (m["cur"] or not percent and m["aft"] or "").strip())
+        elif m["fscale"]:  # half a million
+            scale = SCALES[m["fscale"].lower()]
+            n = Number(m[0], FRACTIONS[m["frac"].lower()] / 100 * scale, scale / 10, word=True)
         elif m["frac"]:
             n = Number(m[0], FRACTIONS[m["frac"].lower()], 5.0, True, word=True)
         elif m["word"]:
@@ -183,7 +202,7 @@ def find_numbers(text: str) -> list[Number]:
             n = Number(m[0], _word_value(m["word"]) * scale, scale, bool(m["wpct"]), word=True)
         else:
             scale = SCALES.get(m["arscale"] or "", 1.0)
-            n = Number(m[0], AR_WORDS[m["ar"]] * scale, scale, bool(m["arpct"]), word=True)
+            n = Number(m[0], _ar_value(m["ar"]) * scale, scale, bool(m["arpct"]), word=True)
         lead = len(m[0]) - len(m[0].lstrip())
         n.start, n.end = m.start() + lead, m.end()
         n.text = text[n.start : n.end]

@@ -16,7 +16,7 @@ def test_check_strict(tmp_path, capsys):
     f = tmp_path / "r.md"
     f.write_text("About 12% of orders were cancelled.", encoding="utf-8")
     assert main(["check", str(f), str(ORDERS), "--strict"]) == 1
-    assert "1 does not match" in capsys.readouterr().out
+    assert "1 without a match" in capsys.readouterr().out
     assert main(["check", str(f), str(ORDERS)]) == 0
 
 

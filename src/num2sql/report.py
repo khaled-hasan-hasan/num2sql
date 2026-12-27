@@ -8,12 +8,12 @@ from dataclasses import dataclass, field
 import numpy as np
 
 from . import together
-from .context import AR_MONTHS, Context
-from .numbers import Number, find_numbers, parse
+from .context import AR_MONTHS, MONTH_NUMBER, Context
+from .numbers import DIGITS, Number, find_numbers, parse
 from .query import Query, build, same_rows
 from .rank import Evidence, features, pool, softmax, weights
 from .search import COUNT, SUM, VALUE, Engine
-from .table import Table, q
+from .table import THING, Table, q
 from .verdict import LUCK, assumed, judge
 
 
@@ -51,7 +51,7 @@ class Answer:
                 lines.append(f"    The words alone point at: {self.plain.says} = {self.plain.shown}")
             return "\n".join(lines)
         closest = f"\n    The closest reading gives {self.plain.shown}: {self.plain.says}" if self.plain else ""
-        return f"✗ {n} — nothing in this data gives this number{closest}"
+        return f"✗ {n} — found no query that gives this number{closest}"
 
     def as_dict(self) -> dict:
         return {"number": self.number.text, "sentence": self.sentence, "verdict": self.verdict,
@@ -63,14 +63,13 @@ class Report(list):
 
     def __str__(self) -> str:
         n = {v: sum(a.verdict == v for a in self) for v in ("found", "differs", "unsure", "none")}
-        wrong = n["differs"] + n["none"]
-        head = (f"{len(self)} number{'s' * (len(self) != 1)}: {n['found']} traced to a query, {wrong} {'does' if wrong == 1 else 'do'} not match the data, "
+        head = (f"{len(self)} number{'s' * (len(self) != 1)}: {n['found']} traced to a query, {n['differs'] + n['none']} without a match, "
                 f"{n['unsure']} uncertain")
         return "\n".join([head, "", *map(str, self)])
 
     @property
-    def wrong(self) -> list[Answer]:
-        """Numbers the data does not support, with or without a better one."""
+    def unmatched(self) -> list[Answer]:
+        """Numbers without a match, with or without another figure to put in their place. They may be wrong, or need a longer query."""
         return [a for a in self if a.verdict in ("differs", "none")]
 
     def as_dict(self) -> dict:
@@ -78,11 +77,16 @@ class Report(list):
 
 
 SENTENCE = re.compile(r"(?<=[.!?؟])[\"”’)\]]*\s+(?=[\"“‘(\[]?[A-Z\d\u0600-\u06ff])|\n+")
-ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|St|vs|No|Inc|Ltd|Co|Jr|Sr|U\.S|e\.g|i\.e|approx|est)\.$")
+ABBREVIATION = re.compile(r"\b(?:Mr|Mrs|Ms|Dr|St|vs|[Nn]o|Inc|Ltd|Co|Jr|Sr|U\.S|e\.g|i\.e|approx|est)\.$")
 MONTH = "jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|sept?(?:ember)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?|" + "|".join(AR_MONTHS)
 YEAR = re.compile(r"(?:1[6-9]|20)\d\d")
+YEAR_NAME = re.compile(r"(?i)(?<!\w)(?:years?|fy|date|season|since|سنة|السنة|عام|العام|تاريخ|التاريخ|موسم|الموسم)\W*$")
+#: 2024-03-15, 15/3/2024, 15.03.24
+DATE = re.compile(r"(?<![\d.,/-])(?:\d{4}([-./])\d{1,2}\1\d{1,2}|\d{1,2}([-./])\d{1,2}\2(?:\d{4}|\d\d))(?![\d/-]|[.,]\d)")
 
 
+CODE = re.compile(r"(?i)(?:#|№|(?<!\w)(?:no|nr)\.|(?<!\w)رقم)\s?$")  # "invoice no. 536370"
+NUMBERED = re.compile(r"(?i)\b(?:أكبر|أعلى|أول|أهم|الربع|صفحة|مرحلة|المرحلة|top|largest|q|quarter|page|step|version|v|chapter|figure|table|phase|week|day)\s?$")
 BULLET = re.compile(r"(?:[-•*+·▪●–]|\d{1,2}[.)])\s+")
 
 
@@ -96,8 +100,8 @@ def _cells(line: str) -> list[str] | None:
     return None
 
 
-def passages(text: str) -> list[tuple[str, str, bool]]:
-    """(sentence, what was read before it, is it a table cell) for running text, bullet lists and tables."""
+def passages(text: str) -> list[tuple[str, str, int]]:
+    """(sentence, what was read before it, where the table cell starts in it or 0) for running text, bullet lists and tables."""
     out, title, head, prev, first = [], "", "", "", ""
     columns: list[str] | None = None
     for line in text.splitlines():
@@ -115,7 +119,8 @@ def passages(text: str) -> list[tuple[str, str, bool]]:
                 columns = [""] * len(cells)  # "Orders <tab> 1,942": figures without column names
             if not all(re.fullmatch(r":?-+:?", c) for c in cells):
                 for name, cell in zip(columns[1:], cells[1:]):
-                    out.append((f"{columns[0]} {cells[0]}, {name}: {cell}" if name else f"{cells[0]}: {cell}", f"{title} . {head}", True))
+                    front = f"{columns[0]} {cells[0]}, {name}: " if name else f"{cells[0]}: "
+                    out.append((front + cell, f"{title} . {head}", len(front)))
             continue
         columns = None
         if re.match(r"#{1,6}\s", s):
@@ -131,28 +136,36 @@ def passages(text: str) -> list[tuple[str, str, bool]]:
             elif part:
                 parts.append(part)
         for x in parts:
-            out.append((x, " . ".join(dict.fromkeys(y for y in (title, head, first, prev) if y)), False))
+            out.append((x, " . ".join(dict.fromkeys(y for y in (title, head, first, prev) if y)), 0))
             first = first or x
             prev = x
     return out
 
 
-def claims(sentence: str, cell: bool = False) -> list[Number]:
-    """The numbers of a sentence that say something about the data: not years, dates or list numbers."""
-    out = []
+def claims(sentence: str, cell: int = 0) -> list[Number]:
+    """The numbers of a sentence that say something about the data: not years, dates or list numbers.
+
+    In a table row only the numbers from ``cell`` on are claims. What comes before is the name of the row and of the column.
+    """
+    out, t = [], sentence.translate(DIGITS)
+    dates, months = [m.span() for m in DATE.finditer(t)], {m.end() for m in MONTH_NUMBER.finditer(t)}
     for n in find_numbers(sentence):
-        plain = n.unit == 1 and not n.percent and not n.currency
-        if plain and YEAR.fullmatch(n.text) and not cell:
+        if n.start < cell or any(a < n.end and n.start < b for a, b in dates):
             continue
-        if plain and n.value < 100 and re.search(r"(?<!\d)(?:1[6-9]|20)\d\d\s?[-–—/]\s?$", sentence[: n.start]):  # 2023-24
+        plain = n.unit == 1 and not n.percent and not n.currency
+        if plain and YEAR.fullmatch(t[n.start : n.end]) and (not cell or YEAR_NAME.search(t[: n.start])):
+            continue
+        if plain and n.value < 100 and re.search(r"(?<!\d)(?:1[6-9]|20)\d\d\s?[-–—/]\s?$|(?<!\w)(?i:FY)\s?['’]?$", t[: n.start]):  # 2023-24, FY24
+            continue
+        if plain and (CODE.search(t[: n.start]) or THING.search(t[: n.start]) and re.fullmatch(r"\d{4,}", t[n.start : n.end])):  # "customer 14646"
             continue
         if n.word and n.value == 1 and not n.percent:  # "one of the", "no one"
             continue
-        if not n.percent and re.search(r"\d[/:]\d", sentence[max(0, n.start - 2) : n.end + 2]):  # dates and times
+        if not n.percent and re.search(r"\d[/:]\d", t[max(0, n.start - 2) : n.end + 2]):  # dates and times
             continue
-        if plain and re.search(r"(?i)\b(?:أكبر|أعلى|أول|أهم|top|largest|q|quarter|page|step|version|v|chapter|figure|table|phase|week|day)\s?$", sentence[: n.start]):
+        if plain and (NUMBERED.search(t[: n.start]) or n.end in months):
             continue
-        if plain and n.value <= 31 and (re.search(rf"(?i)\b(?:{MONTH})\.?\s$", sentence[: n.start]) or re.match(rf"(?i)\s(?:{MONTH})\b", sentence[n.end :])):
+        if plain and n.value <= 31 and (re.search(rf"(?i)\b(?:{MONTH})\.?(?:\s|\s?[-'’]\s?)$", t[: n.start]) or re.match(rf"(?i)\s(?:{MONTH})\b", t[n.end :])):
             continue
         out.append(n)
     return out
@@ -197,7 +210,7 @@ class Checker:
     # -------------------------------------------------------------- a whole text
 
     def check(self, text: str, top: int = 5) -> Report:
-        """Every number in a text: which query produced it, and which numbers does the data not support?"""
+        """Every number in a text: which query produced it, and which numbers have no match in the data?"""
         todo = []
         for sentence, before, cell in passages(text):
             for n in claims(sentence, cell):
@@ -343,7 +356,7 @@ def find(text: str, data, number: str | float | None = None, *, table: str | Non
 
 
 def check(text: str, data, *, table: str | None = None, query: str | None = None) -> Report:
-    """Trace every number in a text back to a query, and point out the ones the data does not support."""
+    """Trace every number in a text back to a query, and point out the ones without a match."""
     return Checker(data, table, query).check(text)
 
 

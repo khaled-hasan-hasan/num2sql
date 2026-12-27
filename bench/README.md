@@ -24,8 +24,8 @@ python business.py                   # invented business tables, already in this
 
 | | Top 1 | Top 3 | Top 5 | Top 10 | Precision | Recall | F1 |
 |---|---:|---:|---:|---:|---:|---:|---:|
-| One number at a time | 70.9% | 82.9% | 85.5% | 88.8% | 67.6% | 52.1% | 58.8% |
-| With the rest of the article | 73.0% | 82.1% | 84.4% | 87.8% | 64.9% | 50.0% | 56.5% |
+| One number at a time | 70.9% | 82.9% | 85.5% | 88.8% | 85.7% | 37.5% | 52.2% |
+| With the rest of the article | 72.7% | 81.9% | 84.4% | 87.8% | 90.5% | 39.6% | 55.1% |
 | AggChecker | 58.4% | | 68.4% | 68.9% | 36.2% | 70.8% | 47.9% |
 | CEDAR | | | | | 59.7% | 89.6% | 71.7% |
 
@@ -37,20 +37,21 @@ How I counted:
 - For 13 of the 392 numbers the right query is not among the candidates at all. They count as misses.
 - An article can have several parts. They always stay together, so the weights never saw any part of it.
 - `differs` and `none` both count as a warning. `unsure` does not.
+- The JavaScript version puts the same query first for all 392 numbers and gives the same verdict for 391.
 - I chose the features while looking at mistakes on these same articles. Only the weights are new to an article, the design is not. That makes these figures a little too good.
 
 ## Questions kept aside
 
-[WikiSQL](https://github.com/salesforce/WikiSQL) has questions about Wikipedia tables with the right SQL. num2sql gets the question and its answer, and has to find the query. I looked at mistakes on the 600 development questions. The 1,000 test questions were kept aside and scored when the engine was finished.
+[WikiSQL](https://github.com/salesforce/WikiSQL) has questions about Wikipedia tables with the right SQL. num2sql gets the question and its answer, and has to find the query. I looked at mistakes on the 600 development questions. I never looked at the 1,000 test questions. They only score a finished version.
 
 | | Top 1 | Top 3 | Top 5 | Says `found` | Right when it does |
 |---|---:|---:|---:|---:|---:|
-| 600 development questions | 89.3% | 94.5% | 95.3% | 414 | 98.8% |
-| 1,000 questions kept aside | 86.5% | 92.0% | 93.0% | 664 | 99.1% |
+| 600 development questions | 89.5% | 94.5% | 95.3% | 415 | 98.8% |
+| 1,000 questions kept aside | 87.9% | 92.7% | 93.6% | 715 | 99.0% |
 
 ## Statements about Wikipedia tables
 
-100 statements from TabFact, as released with CEDAR, 34 of them wrong. Precision 64.7%, recall 32.4%, F1 43.1%. It gave 39 ticks, and 2 of them were on a wrong statement. Many of these statements compare two rows, and num2sql can't do that yet.
+100 statements from TabFact, as released with CEDAR, 34 of them wrong. Precision 66.7%, recall 29.4%, F1 40.8%. It gave 39 ticks, and 2 of them were on a wrong statement. Many of these statements compare two rows, and num2sql can't do that yet.
 
 ## Invented business tables
 
@@ -58,7 +59,7 @@ How I counted:
 
 | | `found` | `unsure` | `differs` | `none` |
 |---|---:|---:|---:|---:|
-| 68 right numbers | 62 | 6 | 0 | 0 |
-| 192 wrong numbers | 2 | 32 | 122 | 36 |
+| 68 right numbers | 64 | 4 | 0 | 0 |
+| 192 wrong numbers | 2 | 26 | 134 | 30 |
 
-All 62 ticks on right numbers had the right query. 115 of the 122 suggested figures were the right ones.
+All 64 ticks on right numbers had the right query. 124 of the 134 suggested figures were the right ones.
