@@ -1,0 +1,17 @@
+num2sql
+Copyright (c) 2026 Khaled Hasan. MIT License, see LICENSE.
+
+src/num2sql/words.npz is a packed copy of the word vectors of
+minishlab/potion-base-2M (https://huggingface.co/minishlab/potion-base-2M),
+by Stephan Tulkens and Thomas van Dongen, Copyright (c) 2024 Thomas van Dongen,
+released under the MIT License (the same permission notice as in LICENSE).
+The vectors were rounded to 8 bits. Nothing else was changed.
+
+src/num2sql/weights.json holds two sets of weights, 72 for one number on its own
+and 78 for a number in a report. Nine of them were set by hand. The others were
+learned from
+  - the 392 claims of AggChecker (Jo et al., SIGMOD 2019), as released with
+    CEDAR (Jayasekara et al., VLDB 2025, https://github.com/TharushiJay/CEDAR, MIT License)
+  - 3,000 training questions of WikiSQL (Zhong et al. 2017,
+    https://github.com/salesforce/WikiSQL, BSD 3-Clause License)
+No text or table from either is included in this package.

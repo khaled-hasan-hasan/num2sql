@@ -1,0 +1,400 @@
+{
+ "employees": [
+  {
+   "sentence": "We employ 640 people, and 160 of them are engineers.",
+   "numbers": [
+    640.0,
+    160.0
+   ]
+  },
+  {
+   "sentence": "The average salary is $57,974.",
+   "numbers": [
+    57973.75
+   ]
+  },
+  {
+   "sentence": "Engineering is the best paid department, at $77,143 on average.",
+   "numbers": [
+    77143.125
+   ]
+  },
+  {
+   "sentence": "44% of our staff are women.",
+   "numbers": [
+    43.75
+   ]
+  },
+  {
+   "sentence": "17.8% of employees have left the company.",
+   "numbers": [
+    17.8125
+   ]
+  },
+  {
+   "sentence": "In 2023 we hired 68 people.",
+   "numbers": [
+    68.0
+   ]
+  },
+  {
+   "sentence": "The highest salary is $107,800.",
+   "numbers": [
+    107800.0
+   ]
+  },
+  {
+   "sentence": "39 salespeople work in Dubai.",
+   "numbers": [
+    39.0
+   ]
+  },
+  {
+   "sentence": "The support team costs $5.27 million a year in salaries.",
+   "numbers": [
+    5267300.0
+   ]
+  },
+  {
+   "sentence": "The average rating in HR is 3.55.",
+   "numbers": [
+    3.548387
+   ]
+  },
+  {
+   "sentence": "102 employees got the top rating of 5.",
+   "numbers": [
+    102.0
+   ]
+  },
+  {
+   "sentence": "Among those in London, 18% left.",
+   "numbers": [
+    17.948718
+   ]
+  }
+ ],
+ "campaigns": [
+  {
+   "sentence": "We spent $384,209 on ads and earned $1,010,914 from them.",
+   "numbers": [
+    384208.59,
+    1010914.29
+   ]
+  },
+  {
+   "sentence": "Google Ads brought 4,901 conversions.",
+   "numbers": [
+    4901.0
+   ]
+  },
+  {
+   "sentence": "Every dollar of ad spend returned $2.63 in revenue.",
+   "numbers": [
+    2.63116
+   ]
+  },
+  {
+   "sentence": "The cost per click was $1.09.",
+   "numbers": [
+    1.092265
+   ]
+  },
+  {
+   "sentence": "The click-through rate was 3.42%.",
+   "numbers": [
+    3.421217
+   ]
+  },
+  {
+   "sentence": "Facebook ads got 109,105 clicks.",
+   "numbers": [
+    109105.0
+   ]
+  },
+  {
+   "sentence": "Spending on TikTok in the UAE came to $18,899.35.",
+   "numbers": [
+    18899.35
+   ]
+  },
+  {
+   "sentence": "Saudi Arabia accounts for 24.5% of revenue.",
+   "numbers": [
+    24.51575
+   ]
+  },
+  {
+   "sentence": "Our ads were seen 10.3 million times.",
+   "numbers": [
+    10281547.0
+   ]
+  },
+  {
+   "sentence": "Revenue in March 2025 was $79,430.",
+   "numbers": [
+    79429.52
+   ]
+  },
+  {
+   "sentence": "Email earned $156,824 in revenue.",
+   "numbers": [
+    156823.98
+   ]
+  },
+  {
+   "sentence": "We ran ads on 5 channels in 4 countries.",
+   "numbers": [
+    5.0,
+    4.0
+   ]
+  }
+ ],
+ "tickets": [
+  {
+   "sentence": "The team received 1,500 tickets in 2025.",
+   "numbers": [
+    1500.0
+   ]
+  },
+  {
+   "sentence": "130 tickets are still open.",
+   "numbers": [
+    130.0
+   ]
+  },
+  {
+   "sentence": "It took 11.7 hours on average to resolve a ticket.",
+   "numbers": [
+    11.700467
+   ]
+  },
+  {
+   "sentence": "Urgent tickets were resolved in 3.4 hours on average.",
+   "numbers": [
+    3.366667
+   ]
+  },
+  {
+   "sentence": "Average satisfaction was 3.98 out of 5.",
+   "numbers": [
+    3.979947
+   ]
+  },
+  {
+   "sentence": "18% of tickets came in by phone.",
+   "numbers": [
+    18.466667
+   ]
+  },
+  {
+   "sentence": "Mona handled 294 tickets.",
+   "numbers": [
+    294.0
+   ]
+  },
+  {
+   "sentence": "There were 37 urgent tickets by chat.",
+   "numbers": [
+    37.0
+   ]
+  },
+  {
+   "sentence": "In May we received 138 tickets.",
+   "numbers": [
+    138.0
+   ]
+  },
+  {
+   "sentence": "The median time to resolve was 7.2 hours.",
+   "numbers": [
+    7.2
+   ]
+  },
+  {
+   "sentence": "85.7% of all tickets have been closed.",
+   "numbers": [
+    85.666667
+   ]
+  },
+  {
+   "sentence": "Sara's average satisfaction score was 4.08.",
+   "numbers": [
+    4.077844
+   ]
+  }
+ ],
+ "invoices-ar": [
+  {
+   "sentence": "بلغ إجمالي المبيعات 1,231,611 جنيه.",
+   "numbers": [
+    1231610.89
+   ]
+  },
+  {
+   "sentence": "فرع القاهرة باع بـ 466,453 جنيه.",
+   "numbers": [
+    466453.07
+   ]
+  },
+  {
+   "sentence": "أصدرنا 1,100 فاتورة خلال السنتين.",
+   "numbers": [
+    1100.0
+   ]
+  },
+  {
+   "sentence": "متوسط قيمة الفاتورة 1,119.65 جنيه.",
+   "numbers": [
+    1119.646264
+   ]
+  },
+  {
+   "sentence": "6.8% من الفواتير ملغاة.",
+   "numbers": [
+    6.818182
+   ]
+  },
+  {
+   "sentence": "عدد فواتير التقسيط 234 فاتورة.",
+   "numbers": [
+    234.0
+   ]
+  },
+  {
+   "sentence": "مبيعات عام 2024 كانت 596,505 جنيه.",
+   "numbers": [
+    596505.46
+   ]
+  },
+  {
+   "sentence": "مبيعات الأثاث وصلت إلى 286,512 جنيه.",
+   "numbers": [
+    286512.33
+   ]
+  },
+  {
+   "sentence": "في مارس 2024 بعنا بـ 64,599 جنيه.",
+   "numbers": [
+    64599.13
+   ]
+  },
+  {
+   "sentence": "عندنا 4 فروع.",
+   "numbers": [
+    4.0
+   ]
+  },
+  {
+   "sentence": "بعنا 5,074 قطعة.",
+   "numbers": [
+    5074.0
+   ]
+  },
+  {
+   "sentence": "أعلى فاتورة كانت 6,917.14 جنيه.",
+   "numbers": [
+    6917.14
+   ]
+  }
+ ],
+ "deals": [
+  {
+   "sentence": "The average discount was 8.4%.",
+   "numbers": [
+    8.3625
+   ]
+  },
+  {
+   "sentence": "Revenue reached $454K over the two years.",
+   "numbers": [
+    454332.89
+   ]
+  },
+  {
+   "sentence": "Our profit margin was 38.3%.",
+   "numbers": [
+    38.325649
+   ]
+  },
+  {
+   "sentence": "Revenue fell 7.6% in 2025.",
+   "numbers": [
+    7.642786
+   ]
+  },
+  {
+   "sentence": "The average order value is $378.61.",
+   "numbers": [
+    378.610742
+   ]
+  },
+  {
+   "sentence": "The top 3 customers bring in 42% of revenue.",
+   "numbers": [
+    41.502831
+   ]
+  },
+  {
+   "sentence": "Lotus is our largest customer with $65,245.",
+   "numbers": [
+    65244.83
+   ]
+  },
+  {
+   "sentence": "Laila closed 398 deals.",
+   "numbers": [
+    398.0
+   ]
+  },
+  {
+   "sentence": "Software made a profit of $62,670.",
+   "numbers": [
+    62669.97
+   ]
+  },
+  {
+   "sentence": "We sold 3,123 units of hardware.",
+   "numbers": [
+    3123.0
+   ]
+  },
+  {
+   "sentence": "61% of orders had a discount.",
+   "numbers": [
+    61.083333
+   ]
+  },
+  {
+   "sentence": "Q4 2025 revenue came to $56,284.",
+   "numbers": [
+    56283.97
+   ]
+  },
+  {
+   "sentence": "November 2025 revenue was down 30% on October.",
+   "numbers": [
+    30.174234
+   ]
+  },
+  {
+   "sentence": "The cheapest unit price was $4.18.",
+   "numbers": [
+    4.18
+   ]
+  },
+  {
+   "sentence": "We processed 1,200 orders from 8 customers.",
+   "numbers": [
+    1200.0,
+    8.0
+   ]
+  },
+  {
+   "sentence": "Tamer sold $158.5k worth of goods.",
+   "numbers": [
+    158515.72
+   ]
+  }
+ ]
+}

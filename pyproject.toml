@@ -1,0 +1,61 @@
+[build-system]
+requires = ["hatchling>=1.25"]
+build-backend = "hatchling.build"
+
+[project]
+name = "num2sql"
+description = "Text-to-SQL, backwards: give it a number and your data, get the query that produced it. Checks the numbers an AI wrote. No API key, nothing leaves your machine."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE", "NOTICE"]
+authors = [{ name = "Khaled Hasan" }]
+requires-python = ">=3.10"
+keywords = ["sql", "text-to-sql", "fact-checking", "llm", "hallucination", "data-quality", "duckdb", "mcp", "business-intelligence", "analytics"]
+classifiers = [
+    "Development Status :: 4 - Beta",
+    "Intended Audience :: Developers",
+    "Intended Audience :: Science/Research",
+    "Natural Language :: Arabic",
+    "Natural Language :: English",
+    "Programming Language :: Python :: 3",
+    "Topic :: Database",
+    "Topic :: Scientific/Engineering :: Information Analysis",
+]
+dependencies = ["duckdb>=1.0", "numpy>=1.24"]
+dynamic = ["version"]
+
+[project.optional-dependencies]
+excel = ["openpyxl>=3.1"]
+dialects = ["sqlglot>=25"]
+mcp = ["mcp>=1.2"]
+all = ["num2sql[excel,dialects,mcp]"]
+
+[project.scripts]
+num2sql = "num2sql.cli:main"
+
+[project.urls]
+Homepage = "https://smartdatavisions.online/num2sql/"
+Repository = "https://github.com/khaled-hasan-hasan/num2sql"
+Issues = "https://github.com/khaled-hasan-hasan/num2sql/issues"
+
+[dependency-groups]
+dev = ["pytest>=8", "ruff~=0.17.0", "pandas", "scipy", "num2sql[all]"]
+
+[tool.hatch.version]
+path = "src/num2sql/__init__.py"
+
+[tool.hatch.build.targets.sdist]
+include = ["/src", "/README.md", "/LICENSE", "/NOTICE", "/CHANGELOG.md"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+
+[tool.ruff]
+line-length = 140
+target-version = "py310"
+src = ["src", "tests"]
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "I", "UP", "B"]
+ignore = ["B023", "B905", "E501", "E701", "E702", "E731", "E741"]
