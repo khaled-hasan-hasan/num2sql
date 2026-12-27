@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 
 from . import __version__
@@ -48,6 +49,7 @@ def main(argv: list[str] | None = None) -> int:
     a = parser().parse_args(argv)
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
+    code = 0
     try:
         if a.command == "mcp":
             from .mcp import serve
@@ -62,6 +64,7 @@ def main(argv: list[str] | None = None) -> int:
             text = sys.stdin.read() if a.text == "-" else open(a.text, encoding="utf-8").read()
             out = c.check(text)
             queries = [x.best for x in out if x.verdict in ("found", "differs")]
+            code = int(a.strict and bool(out.unmatched))
         else:
             queries = c.gap(a.a, a.b, a.column)
             out = queries
@@ -78,7 +81,11 @@ def main(argv: list[str] | None = None) -> int:
             print(f"\nFor {a.dialect}:")
             for x in queries:
                 print(f"    {x.to(a.dialect)}")
-        return int(a.command == "check" and a.strict and bool(out.unmatched))
+        sys.stdout.flush()
+        return code
+    except BrokenPipeError:  # num2sql ... | head
+        os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        return code
     except (ValueError, FileNotFoundError, ImportError) as e:
         print(f"num2sql: {e}", file=sys.stderr)
         return 2

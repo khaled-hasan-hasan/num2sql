@@ -302,6 +302,7 @@ class Table:
         out = [sql_of.get(c, q(c)) for c, *_ in cols]
         if schema:
             con.execute("USE memory.main")
+            con.execute("DETACH src")  # everything is in memory now, so let go of the file
         con.execute(f"CREATE OR REPLACE TABLE {q(name)} AS SELECT {', '.join(out)} FROM _raw")
         con.execute("DROP TABLE _raw")
         return cls(con, name, mixed)

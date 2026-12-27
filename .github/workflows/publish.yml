@@ -1,5 +1,5 @@
-# Publishes to PyPI when a GitHub release is made. No password: PyPI trusts this workflow
-# after it is added once at https://pypi.org/manage/account/publishing/ (workflow publish.yml, environment pypi).
+# Publishes to PyPI and then to the MCP registry when a GitHub release is made. No passwords: both trust this workflow.
+# PyPI has to be told once, at https://pypi.org/manage/account/publishing/ (workflow publish.yml, environment pypi).
 name: publish
 on:
   release:
@@ -32,3 +32,32 @@ jobs:
           name: dist
           path: dist/
       - uses: pypa/gh-action-pypi-publish@release/v1
+  mcp-registry:
+    needs: pypi
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      MCP_PUBLISHER_VERSION: v1.8.1
+    steps:
+      - uses: actions/checkout@v7
+      - uses: sigstore/cosign-installer@6f9f17788090df1f26f669e9d70d6ae9567deba6 # v4.1.2
+      - name: Download and verify mcp-publisher
+        run: |
+          set -euo pipefail
+          archive=mcp-publisher_linux_amd64.tar.gz
+          base_url="https://github.com/modelcontextprotocol/registry/releases/download/${MCP_PUBLISHER_VERSION}"
+          curl --fail --location --silent --show-error --output "$archive" "$base_url/$archive"
+          curl --fail --location --silent --show-error --output "$archive.sigstore.json" "$base_url/$archive.sigstore.json"
+          cosign verify-blob \
+            --bundle "$archive.sigstore.json" \
+            --certificate-identity "https://github.com/modelcontextprotocol/registry/.github/workflows/release.yml@refs/tags/${MCP_PUBLISHER_VERSION}" \
+            --certificate-oidc-issuer "https://token.actions.githubusercontent.com" \
+            "$archive"
+          tar xzf "$archive" mcp-publisher
+      - run: ./mcp-publisher login github-oidc
+      - name: Publish, and try again while PyPI is still showing the old version
+        run: |
+          for i in 1 2 3 4 5 6; do ./mcp-publisher publish && exit 0; sleep 30; done
+          exit 1

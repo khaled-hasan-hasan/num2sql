@@ -1,0 +1,44 @@
+{
+  "$schema": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
+  "name": "io.github.khaled-hasan-hasan/num2sql",
+  "title": "num2sql",
+  "description": "Checks the numbers in a text against your data and shows the SQL behind each one. No API key.",
+  "websiteUrl": "https://smartdatavisions.online/num2sql/",
+  "repository": {
+    "url": "https://github.com/khaled-hasan-hasan/num2sql",
+    "source": "github"
+  },
+  "version": "0.1.0",
+  "packages": [
+    {
+      "registryType": "pypi",
+      "identifier": "num2sql",
+      "version": "0.1.0",
+      "runtimeHint": "uvx",
+      "runtimeArguments": [
+        {
+          "type": "named",
+          "name": "--with",
+          "value": "num2sql[all]"
+        }
+      ],
+      "packageArguments": [
+        {
+          "type": "positional",
+          "value": "mcp"
+        },
+        {
+          "type": "positional",
+          "valueHint": "folder",
+          "description": "Folder with your data files. The server reads files in it and nowhere else.",
+          "format": "filepath",
+          "isRequired": true,
+          "isRepeated": true
+        }
+      ],
+      "transport": {
+        "type": "stdio"
+      }
+    }
+  ]
+}

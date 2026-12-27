@@ -48,6 +48,17 @@ def test_other_sources(tmp_path):
         Table.load(tmp_path / "d.duckdb")
 
 
+def test_the_database_file_is_free_again(tmp_path):
+    file = str(tmp_path / "d.duckdb")
+    with duckdb.connect(file) as con:
+        con.execute("CREATE TABLE sales AS SELECT i AS n FROM range(10) r(i)")
+    kept = [Checker(file), Checker(file, query="SELECT n * 2 AS n FROM sales")]
+    with duckdb.connect(file) as con:  # somebody else can write to it
+        con.execute("INSERT INTO sales VALUES (100)")
+    assert [c.table.n for c in kept] == [10, 10]
+    assert Checker(file).table.n == 11
+
+
 def test_sqlite(tmp_path):
     """Read by Python itself: nothing has to be downloaded, and the query is in the language of SQLite."""
     lite = sqlite3.connect(tmp_path / "shop.db")

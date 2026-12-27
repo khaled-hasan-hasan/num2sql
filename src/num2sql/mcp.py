@@ -9,6 +9,7 @@ import os
 from functools import wraps
 from pathlib import Path
 
+from . import __version__
 from .report import Checker
 
 
@@ -17,9 +18,12 @@ def serve(folders: list[str]) -> None:  # pragma: no cover
 
 
 def server(folders: list[str]):
+    about = {}
     try:
         from mcp.server.mcpserver import MCPServer
         from mcp.server.mcpserver.exceptions import ToolError
+
+        about = {"version": __version__, "website_url": "https://smartdatavisions.online/num2sql/"}
     except ImportError:  # the 1.x versions of the library
         try:
             from mcp.server.fastmcp import FastMCP as MCPServer
@@ -42,7 +46,7 @@ def server(folders: list[str]):
             kept[key] = Checker(str(p), table)
         return kept[key]
 
-    m = MCPServer("num2sql", instructions=(
+    m = MCPServer("num2sql", **about, instructions=(
         "Checks numbers against a data file. Use check_numbers on any text with figures before you give it to the user: "
         "'found' numbers are traced to a query, 'differs' means the data says something else, 'none' that no query was found for the number, 'unsure' needs a person. "
         "'differs' and 'none' are no proof of a mistake: the number may need a longer query than the ones that were tried. "

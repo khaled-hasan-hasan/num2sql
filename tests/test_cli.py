@@ -1,7 +1,12 @@
 import json
+import os
+import subprocess
+import sys
+from pathlib import Path
 
 import pytest
 
+import num2sql
 from num2sql.cli import main
 
 from .conftest import ORDERS
@@ -25,6 +30,18 @@ def test_gap_and_dialect(capsys):
     assert main(["gap", "3017", "3000", str(ORDERS), "--dialect", "tsql"]) == 0
     out = capsys.readouterr().out
     assert "repeated" in out and "ROW_NUMBER() OVER" in out
+
+
+@pytest.mark.skipif(os.name == "nt", reason="Windows has no broken pipes")
+def test_the_reader_may_stop_early(tmp_path):
+    f = tmp_path / "r.md"
+    f.write_text("About 12% of orders were cancelled.\n\n" + "Giza placed 663 orders.\n\n" * 3, encoding="utf-8")
+    env = os.environ | {"PYTHONPATH": str(Path(num2sql.__file__).parents[1])}
+    command = [sys.executable, "-m", "num2sql.cli", "check", str(f), str(ORDERS), "--strict"]
+    p = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE, env=env)
+    p.stdout.close()
+    assert (p.stderr.read(), p.wait()) == (b"", 1)
+    p.stderr.close()
 
 
 def test_errors_are_short(capsys):

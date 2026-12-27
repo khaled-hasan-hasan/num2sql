@@ -157,3 +157,5 @@ pytest
 MIT. The word vectors come from [potion-base-2M](https://huggingface.co/minishlab/potion-base-2M), also MIT. [`NOTICE`](https://github.com/khaled-hasan-hasan/num2sql/blob/main/NOTICE) says what the weights were learned from.
 
 Made by [Khaled Hasan](https://smartdatavisions.online/), a data analyst in Cairo.
+
+<!-- mcp-name: io.github.khaled-hasan-hasan/num2sql -->
