@@ -42,7 +42,7 @@ def use(ks: list[dict], probs: list[np.ndarray]) -> list[dict[str, np.ndarray]]:
     top = {n: 1 + max(int(max(k[a].max(initial=-1) for a in names)) for k in ks) for n, names in GROUPS.items()}
     own = [{n: _use(k, p, GROUPS[n], top[n]) for n in GROUPS} for k, p in zip(ks, probs)]
     total = {n: np.sum([o[n] for o in own], axis=0) for n in GROUPS}
-    return [{n: np.append(np.maximum(total[n] - o[n], 0), 0.0) for n in GROUPS} for o in own]  # index -1 is "none"
+    return [{n: np.concatenate([np.maximum(total[n] - o[n], 0), np.zeros(1)]) for n in GROUPS} for o in own]  # index -1 is "none"
 
 
 def features(ks: list[dict], rests: list[dict[str, np.ndarray]]) -> list[np.ndarray]:

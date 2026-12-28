@@ -108,7 +108,7 @@ class Evidence:
                   for k, z in none.items()}
         self.no = np.concatenate([np.array([str(v).strip().lower() in NO for v in d.values], bool) for d in e.dims]
                                  + [np.array([False])])
-        self.col = {k: np.append(x, none[k]) for k, x in found.items()}
+        self.col = {k: np.concatenate([x, np.array([none[k]])]) for k, x in found.items()}
 
         def named(*places) -> np.ndarray:  # how well do two words, the first one above all, name each column?
             out = np.zeros(names.n + 1, np.float32)
@@ -131,7 +131,7 @@ class Evidence:
         self.log_n = np.log1p(np.array(sizes + [0], float)) / 5
         ev = np.maximum.reduce([self.v["lex"], self.v["sem"], 0.6 * self.v["far"]])
         col = np.repeat(np.maximum(self.col["lex"], self.col["sem"])[self.dim_col[:-1]], sizes) if sizes else np.zeros(0)
-        col = np.append(col, 0.0)
+        col = np.concatenate([col, np.zeros(1)])
         self.support = np.where(self.v["yes_no"], col, np.maximum(ev, self.v["number"] * col))
         self.strength = self.support + 0.3 * col + 0.3 * self.v["near"]
 
